@@ -320,12 +320,15 @@ class GlobalFit:
 
         def lsq_DADS(Z, D):
             """Least-squares DADS; also returns Z @ D.T for the fast chi2."""
+            if not np.isfinite(D).all():
+                raise FloatingPointError("non-finite values in D")
             DtZ = D.T @ Z
             G = D.T @ D
-            if np.linalg.cond(G) > 1e12:
-                G = G + 1e-12 * np.trace(G) / len(G) * np.eye(len(G))
             # return inv(G) @ DtZ, DtZ TODO: does the np.linalg.solve approach work too?
-            return np.linalg.solve(G, DtZ), DtZ
+            try:
+                return np.linalg.solve(G, DtZ), DtZ
+            except np.linalg.LinAlgError:
+                return np.linalg.lstsq(D, Z, rcond=None)[0], DtZ    # handles rank-deficient D
 
         def make_DADS(Z, D):
             if self.set["fixed_DADS"] is not None:
