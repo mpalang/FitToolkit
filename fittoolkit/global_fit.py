@@ -21,7 +21,7 @@ from fittoolkit.tools import convolve
 default_settings = {
     "common_parms": [],
     "method": "Powell",  # 'migrad','L-BFGS-B','TNC','COBYLA','SLSQP','trust-constr','CG','Powell','BFGS',
-    "scan": False,
+    "fast_fit": [False, None, None],  # [True, n_x, n_y] for fast fit of large data sets.
     "simplex": False,
     "hesse": False,
     "tol": None,
@@ -46,9 +46,9 @@ class GlobalFit:
     Parameters
     ----------
     x : np.ndarray
-        Time axis, shape (n_t,). Does not need to be uniformly spaced.
+        Time axis, shape (n_x,). Does not need to be uniformly spaced.
     y : np.ndarray
-        Spectral axis (e.g. wavelength), shape (n_wl,).
+        Spectral axis (e.g. wavelength), shape (n_y,).
     Z : np.ndarray
         Data, shape (n_wl, n_t). NaNs are allowed and excluded from chi².
     funs : dict[str, Callable]
@@ -167,8 +167,8 @@ class GlobalFit:
     def validate(self):
         if self.x.ndim != 1 or self.y.ndim != 1:
             raise ValueError("x and y must be 1-D")
-        if self.Z.shape != (self.y.size, self.x.size):
-            raise ValueError("Z must have shape (len(y), len(x))")
+        if self.Z.shape != (len(self.x), len(self.y)):
+            raise ValueError(f"Z must have shape (len(x), len(y)) but has shape {self.Z.shape}")
         if self.parms.keys() != self.funs.keys():
             raise ValueError("funs and parms must have the same keys")
         if self.bounds is not None and self.bounds.keys() != self.parms.keys():
@@ -180,7 +180,8 @@ class GlobalFit:
 
     def initialize(self):
         """Initialize fit variables."""
-        self.D = np.zeros((self.no_comps, len(self.x)))
+        self.D = np.zeros((len(self.x), self.no_comps))
+        self.DADS = np.zeros((self.no_comps, len(self.y)))
         self.Z_fit = np.zeros(self.Z.shape)
         self.result = "No Fit Available"
 
@@ -190,6 +191,7 @@ class GlobalFit:
 
         self.goodnesses = []  # create list so you can follow the error throughout the iterations.
         self.chi2s = []  # create list so you can follow the error throughout the iterations.
+
 
     def unpack_input(self):
         """Unpack input functions, parameters and bounds. Also recognize irf by key and separate from the rest."""
@@ -226,6 +228,7 @@ class GlobalFit:
 
         self.irf = self.funs.pop("irf", None)
 
+
     def get_fun_parms(self, fun_name, fit_parms):
         fun_parms = []
         for name in self.parms[fun_name]:
@@ -234,6 +237,7 @@ class GlobalFit:
             else:
                 fun_parms.append(fit_parms[f"{fun_name}_{name}"])
         return fun_parms
+
 
     def pack_parameters(self, fit_parms):
         "Creates optimized parameters (opt_parms) attribute with original structure."
@@ -250,6 +254,7 @@ class GlobalFit:
 
         return self.opt_parms
 
+
     def get_scaling_factors(self):
         def get_factor(x):
             return 10 ** -round(np.log10(abs(x))) if x != 0 else 1
@@ -258,10 +263,9 @@ class GlobalFit:
             name: get_factor(v) for name, v in self.fit_parms.items()
         }
 
+
     def scale(self):
-        self.fit_parms = {
-            name: v * self.scaling_factors[name] for name, v in self.fit_parms.items()
-        }
+        self.fit_parms = {name: v * self.scaling_factors[name] for name, v in self.fit_parms.items()}
         if self.bounds:
             self.fit_bounds = {
                 name: (
@@ -271,15 +275,14 @@ class GlobalFit:
                 for name, v in self.fit_bounds.items()
             }
 
+
     def unscale(self):
-        self.fit_parms = {
-            name: v / self.scaling_factors[name] for name, v in self.fit_parms.items()
-        }
+        self.fit_parms = {name: v / self.scaling_factors[name] for name, v in self.fit_parms.items()}
         if self.bounds:
             self.fit_bounds = {
                 name: (
                     v[0] / self.scaling_factors[name],
-                    v[1] * self.scaling_factors[name],
+                    v[1] / self.scaling_factors[name],
                 )
                 for name, v in self.fit_bounds.items()
             }
@@ -293,35 +296,36 @@ class GlobalFit:
     # =============================================================================
     # Actual Fit Function
     # =============================================================================
-    def fit(self, **set_update):
+    def fit(self):
 
         # =============================================================================
         #  Definitions for fit:
         # =============================================================================
         fit_parms = self.fit_parms
         parm_names = tuple(self.fit_parms.keys())
-        D = np.full((self.no_comps, len(self.x)), np.nan)
+        D = np.full((len(self.x), self.no_comps), np.nan)
 
         def make_D(*p):
             fit_parms = dict(zip(parm_names, p))
             for n, (fun_name, fun) in enumerate(self.funs.items()):
                 if self.irf:
-                    D[n, :] = convolve(
+                    D[:, n] = convolve(
                         self.x,
                         fun(self.x, *self.get_fun_parms(fun_name, fit_parms)),
                         lambda x: self.irf(x, *self.get_fun_parms("irf", fit_parms)),
                     )
                 else:
-                    D[n, :] = fun(self.x, *self.get_fun_parms(fun_name, fit_parms))
+                    D[:, n] = fun(self.x, *self.get_fun_parms(fun_name, fit_parms))
             return D
 
         def lsq_DADS(Z, D):
             """Least-squares DADS; also returns Z @ D.T for the fast chi2."""
-            ZDt = Z @ D.T
-            G = D @ D.T
+            DtZ = D.T @ Z
+            G = D.T @ D
             if np.linalg.cond(G) > 1e12:
                 G = G + 1e-12 * np.trace(G) / len(G) * np.eye(len(G))
-            return ZDt @ inv(G), ZDt
+            # return inv(G) @ DtZ, DtZ TODO: does the np.linalg.solve approach work too?
+            return np.linalg.solve(G, DtZ), DtZ
 
         def make_DADS(Z, D):
             if self.set["fixed_DADS"] is not None:
@@ -340,7 +344,7 @@ class GlobalFit:
                 return 1e3 * self.Zsq  # penalty
 
             DADS = make_DADS(self.Z, D)
-            r = self.Z - DADS @ D
+            r = self.Z - D @ DADS
             if self.has_nans:
                 r = r[self.mask]
             r = r.ravel()
@@ -408,7 +412,7 @@ class GlobalFit:
                     f"{len(self.error_log)} bad evaluations; see error_log."
                 )
             DADS = make_DADS(self.Z, D)
-            self.Z_fit = DADS @ D
+            self.Z_fit = D @ DADS
             goodness = self.get_goodness()
             chi2 = calc_chi2(*m.values)
             self.goodnesses.append(goodness)
@@ -426,7 +430,7 @@ class GlobalFit:
         # -------------------
         self.D = D
         self.DADS = DADS
-        self.Z_fit = DADS @ D
+        self.Z_fit = D @ DADS
         if self.set["scale"]:
             self.unscale()
         self.opt_parms = self.pack_parameters(fit_parms)

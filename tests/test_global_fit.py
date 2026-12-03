@@ -71,6 +71,7 @@ def test_convolution():
 
 def test_no_noise():
     x, y, Z, _, true = generate_test_data(noise_level=0.0)
+    Z = Z.T
     gf = GlobalFit(
         x,
         y,
@@ -187,7 +188,7 @@ def test_no_noise_with_irf():
 
 
 if __name__ == "__main__":
-    # test_no_noise()
+    test_no_noise()
     # test_noise()
     # test_convolution()
-    test_no_noise_with_irf()
+    # test_no_noise_with_irf()
