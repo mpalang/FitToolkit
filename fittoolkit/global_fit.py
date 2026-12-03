@@ -129,8 +129,11 @@ class GlobalFit:
         if settings:
             self.update_settings(**settings)
         # self.make_keys_lowercase()
-        fast_fit, n_x, n_y = self.set["fast_fit"]
-        if fast_fit:
+        self.x_full = self.x.copy()
+        self.y_full = self.y.copy()
+        self.Z_full = self.Z.copy()
+        self.fast_fit, n_x, n_y = self.set["fast_fit"]
+        if self.fast_fit:
             self.reduce_data(n_x, n_y)
         self.validate()
         self.unpack_input()
@@ -316,19 +319,19 @@ class GlobalFit:
         # =============================================================================
         fit_parms = self.fit_parms
         parm_names = tuple(self.fit_parms.keys())
-        D = np.full((len(self.x), self.no_comps), np.nan)
 
-        def make_D(*p):
+        def make_D(x, *p):
+            D = np.full((len(x), self.no_comps), np.nan)
             fit_parms = dict(zip(parm_names, p))
             for n, (fun_name, fun) in enumerate(self.funs.items()):
                 if self.irf:
                     D[:, n] = convolve(
-                        self.x,
-                        fun(self.x, *self.get_fun_parms(fun_name, fit_parms)),
+                        x,
+                        fun(x, *self.get_fun_parms(fun_name, fit_parms)),
                         lambda x: self.irf(x, *self.get_fun_parms("irf", fit_parms)),
                     )
                 else:
-                    D[:, n] = fun(self.x, *self.get_fun_parms(fun_name, fit_parms))
+                    D[:, n] = fun(x, *self.get_fun_parms(fun_name, fit_parms))
             return D
 
         def lsq_DADS(Z, D):
@@ -354,7 +357,7 @@ class GlobalFit:
             def p_str():
                 return ", ".join(f"{n}={v:.3g}" for n, v in zip(parm_names, p))
 
-            D = make_D(*p)
+            D = make_D(self.x, *p)
             if not np.isfinite(D).all():
                 self.error_log.append(f"Non-finite D matrix for parameters: {p_str()}")
                 return 1e3 * self.Zsq  # penalty
@@ -420,7 +423,7 @@ class GlobalFit:
             }
             if bad:
                 raise TypeError(f"non-numeric fit parameters: {bad}")
-            D = make_D(*m.values)
+            D = make_D(self.x, *m.values)
             if not np.isfinite(D).all():
                 p_str = ", ".join(f"{n}={v:.3g}" for n, v in fit_parms.items())
                 raise RuntimeError(
@@ -444,9 +447,13 @@ class GlobalFit:
         # -------------------
         # End Iterations Loop. Unpack results.
         # -------------------
-        self.D = D
-        self.DADS = DADS
-        self.Z_fit = D @ DADS
+        self.x = self.x_full
+        self.y = self.y_full
+        self.Z = self.Z_full
+        del self.x_full, self.y_full, self.Z_full # for now it is not meant for the user to access the full data after the fit, but it is kept for internal use.
+        self.D = make_D(self.x, *m.values)
+        self.DADS = make_DADS(self.Z, self.D)
+        self.Z_fit = self.D @ self.DADS
         if self.set["scale"]:
             self.unscale()
         self.opt_parms = self.pack_parameters(fit_parms)

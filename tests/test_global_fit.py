@@ -153,7 +153,7 @@ def test_no_noise_with_irf():
             # "simplex": True, 
             "iterations": 4, 
             "common_parms": cp, 
-            # "fast_fit": [True, 100, 50],
+            # "fast_fit": [True, 20, 10],
             },
         callback=print,
     )
@@ -193,6 +193,6 @@ def test_no_noise_with_irf():
 
 if __name__ == "__main__":
     # test_convolution()
-    # test_no_noise()
+    test_no_noise()
     # test_noise()
-    test_no_noise_with_irf()
+    # test_no_noise_with_irf()
