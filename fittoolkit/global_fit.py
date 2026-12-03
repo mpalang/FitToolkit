@@ -129,6 +129,9 @@ class GlobalFit:
         if settings:
             self.update_settings(**settings)
         # self.make_keys_lowercase()
+        fast_fit, n_x, n_y = self.set["fast_fit"]
+        if fast_fit:
+            self.reduce_data(n_x, n_y)
         self.validate()
         self.unpack_input()
         if self.set["scale"]:
@@ -163,6 +166,16 @@ class GlobalFit:
             self.bounds = {name.lower(): bound for name, bound in self.bounds.items()}
         if len(self.funs) != no_comps:
             raise ValueError("Duplicate Functionname detected!")
+
+    def reduce_data(self, x_points: int, y_points: int):
+        if x_points < len(self.x):
+            step = len(self.x) // x_points
+            self.x = self.x[::step]
+            self.Z = self.Z[::step, :]
+        if y_points < len(self.y):
+            step = len(self.y) // y_points
+            self.y = self.y[::step]
+            self.Z = self.Z[:, ::step]
 
     def validate(self):
         if self.x.ndim != 1 or self.y.ndim != 1:

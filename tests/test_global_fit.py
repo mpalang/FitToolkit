@@ -71,7 +71,6 @@ def test_convolution():
 
 def test_no_noise():
     x, y, Z, _, true = generate_test_data(noise_level=0.0)
-    Z = Z.T
     gf = GlobalFit(
         x,
         y,
@@ -135,7 +134,7 @@ def test_no_noise_with_irf():
 
     FWHM = 0.2
     irf = lambda x, fwhm: gauss(x, 0, fwhm, 1)
-    Zc = np.array([convolve(x, row, lambda d: irf(d, FWHM)) for row in Z])
+    Zc = np.array([convolve(x, row, lambda d: irf(d, FWHM)) for row in Z.T]).T
 
     # local copies
     funs_t, parms_t, bounds_t = copy.deepcopy((funs, parms, bounds))
@@ -150,7 +149,12 @@ def test_no_noise_with_irf():
         funs_t,
         parms_t,
         bounds_t,
-        settings={"simplex": True, "iterations": 7, "common_parms": cp},
+        settings={
+            # "simplex": True, 
+            "iterations": 4, 
+            "common_parms": cp, 
+            # "fast_fit": [True, 100, 50],
+            },
         callback=print,
     )
 
@@ -188,7 +192,7 @@ def test_no_noise_with_irf():
 
 
 if __name__ == "__main__":
-    test_no_noise()
-    # test_noise()
     # test_convolution()
-    # test_no_noise_with_irf()
+    # test_no_noise()
+    # test_noise()
+    test_no_noise_with_irf()

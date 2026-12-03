@@ -47,9 +47,9 @@ def generate_test_data(
     DADS1 = gauss(y, 320, -0.3, 80) + gauss(y, 600, 0.4, 300) + gauss(y, 450, 0.3, 80)
     DADS2 = gauss(y, 320, -0.2, 80) + gauss(y, 400, 0.5, 230) + gauss(y, 700, 0.5, 200)
     DADS3 = gauss(y, 320, -0.5, 80) + gauss(y, 650, 0.3, 400) + gauss(y, 520, 0.03, 100)
-    DADS = np.column_stack((DADS1, DADS2, DADS3))
+    DADS = np.column_stack((DADS1, DADS2, DADS3)).T
 
-    Z = DADS @ D.T
+    Z = D @ DADS
 
     rng = np.random.default_rng(69)  # e.g. seed=0 as a function argument
     Z = Z + rng.normal(0, noise_level, Z.shape)
@@ -65,3 +65,5 @@ def make_DADS(Z, D):
     else:
         DADS = (Z @ D.T) @ (inv(G))
     return DADS
+
+generate_test_data()
