@@ -44,9 +44,9 @@ def generate_test_data(
     # DADS = DADS+np.random.uniform(-0.001,0.001,DADS.shape)
     y = np.linspace(300, 800, 100)
 
-    DADS1 = gauss(y, 320, -0.3, 80) + gauss(y, 600, 0.4, 300) + gauss(y, 450, 0.3, 80)
-    DADS2 = gauss(y, 320, -0.2, 80) + gauss(y, 400, 0.5, 230) + gauss(y, 700, 0.5, 200)
-    DADS3 = gauss(y, 320, -0.5, 80) + gauss(y, 650, 0.3, 400) + gauss(y, 520, 0.03, 100)
+    DADS1 = gauss(y, 320, 80, -0.3) + gauss(y, 600, 300, 0.4) + gauss(y, 450, 80, 0.3)
+    DADS2 = gauss(y, 320, 80, -0.2) + gauss(y, 400, 230, 0.5) + gauss(y, 700, 200, 0.5)
+    DADS3 = gauss(y, 320, 80, -0.5) + gauss(y, 650, 400, 0.3) + gauss(y, 520, 100, 0.03)
     DADS = np.column_stack((DADS1, DADS2, DADS3)).T
 
     Z = D @ DADS

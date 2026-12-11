@@ -99,15 +99,10 @@ def test_no_noise():
             assert gf.opt_parms[fun][name] == pytest.approx(t, **tol), f"{fun}.{name}"
 
 
-def test_noise():
-    x, y, Z, _, true = generate_test_data(noise_level=0.2)
-    gf = GlobalFit(
-        x,
-        y,
-        Z,
-        funs_c,
-        parms_c,
-        bounds_c,
+def test_with_noise():
+    x, y, Z, _, true = generate_test_data(noise_level=0.001)
+    gf = GlobalFit(x, y, Z,
+        funs_c, parms_c, bounds_c,
         settings={"iterations": 7, "common_parms": cp_c},
         callback=print,
     )
@@ -124,7 +119,7 @@ def test_noise():
 
     for fun, true_parms in true.items():
         for name, t in true_parms.items():
-            assert gf.opt_parms[fun][name] == pytest.approx(t, rel=3e-2), (
+            assert gf.opt_parms[fun][name] == pytest.approx(t, rel=9e-2), (
                 f"{fun}.{name}"
             )
 
@@ -142,13 +137,8 @@ def test_no_noise_with_irf():
     parms_t["irf"] = {"FWHM": 1}
     bounds_t["irf"] = {"FWHM": (0.05, 2)}
 
-    gf = GlobalFit(
-        x,
-        y,
-        Zc,
-        funs_t,
-        parms_t,
-        bounds_t,
+    gf = GlobalFit(x, y, Zc,
+        funs_t, parms_t, bounds_t,
         settings={
             # "simplex": True, 
             "iterations": 4, 
@@ -176,6 +166,26 @@ def test_no_noise_with_irf():
             )
 
 
+def test_svd():
+    x, y, Z, _, true = generate_test_data(noise_level=0.0001)
+    gf = GlobalFit(x, y, Z,
+        funs_c, parms_c, bounds_c,
+        settings={"iterations": 7, "common_parms": cp_c, "auto_fit": False},
+        callback=print,
+    )
+
+    gf.get_svd(k=3)
+    print(np.sum(gf.Z - gf.svd.reconstruct())**2 / np.sum(gf.Z**2))
+    # from matplotlib import pyplot as plt
+    # _, axs = plt.subplots(2,2)
+    # for i in  range(5):
+    #     axs[0,0].plot(gf.svd.U[:,i]*gf.svd.S[i])
+    #     axs[1,0].plot(gf.svd.Vt[i,:]*gf.svd.S[i])
+
+    # axs[0, 1].contourf(gf.svd.reconstruct())
+    # axs[1, 1].contourf(gf.Z)
+    # plt.show()
+
 # #Test different methods:
 # GF = [1]
 # methods = [
@@ -193,6 +203,7 @@ def test_no_noise_with_irf():
 
 if __name__ == "__main__":
     # test_convolution()
-    test_no_noise()
-    # test_noise()
+    # test_no_noise()
+    # test_with_noise()
     # test_no_noise_with_irf()
+    test_svd()

@@ -15,7 +15,7 @@ import numpy as np
 from iminuit import Minuit as Mi
 from numpy.linalg import inv
 
-from fittoolkit.tools import convolve
+from fittoolkit.tools import convolve, SVDResult
 
 # Define default settings here:
 default_settings = {
@@ -30,6 +30,7 @@ default_settings = {
     "iterations": 7,
     "fixed_DADS": None,
     "scale": False,
+    "auto_fit": True,
 }
 
 
@@ -142,7 +143,8 @@ class GlobalFit:
 
         self.initialize()
 
-        self.fit()
+        if self.set['auto_fit']:
+            self.fit()
 
     # =============================================================================
     # Settings and data wrangling
@@ -204,6 +206,8 @@ class GlobalFit:
         self.mask = np.isfinite(self.Z)
         self.has_nans = not self.mask.all()
         self.Zsq = np.sum(self.Z[self.mask] ** 2)
+
+        self.svd = None
 
         self.goodnesses = []  # create list so you can follow the error throughout the iterations.
         self.chi2s = []  # create list so you can follow the error throughout the iterations.
@@ -462,31 +466,6 @@ class GlobalFit:
 
         self.result = f"{m.params}\n\n{m.fmin}"
 
-        # # =============================================================================
-        # # print Results
-        # # =============================================================================
-        # if self.set['print_level']>0:
-        #     print(m.params)
-        #     print(m.fmin)
-        #     if self.callback:
-        #         self.callback(f'{m.params}')
-        #         self.callback(f'{m.fmin}')
 
-    # =============================================================================
-    # TODO: Singular Value Decomposition
-    # =============================================================================
-    # class svd:
-    #     def __init__(self,global_fit):
-    #         self.u,self.s,self.v=np.linalg.svd(global_fit.Z)
-
-    #     def plot(self):
-    #         decays=[]
-    #         specs=[]
-    #         for n,i in enumerate(s):
-    #             if i>(np.nanmax(s)/10):
-    #                 decays.append(v[n,:]*i)
-    #                 specs.append(u[:,n]*i)
-
-    #         plot(fs[key]['fit'].wl,specs,title=key)
-    #         timeplot(fs[key]['fit'].dt,decays,title=key,
-    #                  x_break=5,labelpad=(0.1,0.1))
+    def get_svd(self, k=None):
+        self.svd = SVDResult.from_matrix(self.Z, k=k)
